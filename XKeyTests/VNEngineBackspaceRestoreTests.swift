@@ -879,5 +879,62 @@ class VNEngineHistoryOrderFixTests: XCTestCase {
         // Should restore "xin"
         XCTAssertEqual(engine.getCurrentWord(), "xin")
     }
+
+    // MARK: - Word ending in undo must be saved to history on word break
+
+    func testUndoTerminatedWord_SavedToHistoryOnWordBreak() {
+        // One representative per vRestore producer (mark, circumflex, horn/breve, d-stroke)
+        let scenarios: [(label: String, inputType: Int, adaptive: Bool, prefix: String, undoInput: String, expectedUndo: String, replacement: String)] = [
+            // VNI: chào <undo> -> Backspace -> chào bé
+            ("VNI tone",         1, false, "chao2", "ba22", "ba2", "be1"),
+            ("VNI circumflex",   1, false, "chao2", "co66", "co6", "be1"),
+            ("VNI horn",         1, false, "chao2", "co77", "co7", "be1"),
+            ("VNI d-stroke",     1, false, "chao2", "d99",  "d9",  "be1"),
+            // Telex: chào <undo> -> Backspace -> chào bé
+            ("Telex tone",       0, false, "chaof", "beff", "bef", "bes"),
+            ("Telex circumflex", 0, false, "chaof", "tooo", "too", "bes"),
+            ("Telex horn",       0, false, "chaof", "noww", "now", "bes"),
+            ("Telex breve",      0, false, "chaof", "raww", "raw", "bes"),
+            ("Telex d-stroke",   0, false, "chaof", "ddd",  "dd",  "bes"),
+            // Adaptive: VNI & Telex undo
+            ("Adaptive VNI",     0, true,  "chao2", "ba22", "ba2", "be1"),
+            ("Adaptive Telex",   0, true,  "chaof", "noww", "now", "bes"),
+        ]
+
+        for checkSpelling in [0, 1] {
+            for s in scenarios {
+                engine.reset()
+                engine.vAdaptiveEnabled = s.adaptive
+                engine.vInputType = s.inputType
+                engine.vCheckSpelling = checkSpelling
+
+                for ch in s.prefix {
+                    _ = engine.processKey(character: ch, keyCode: VietnameseData.keyCode(for: ch) ?? 0, isUppercase: false)
+                }
+                XCTAssertEqual(engine.getCurrentWord(), "chào", s.label)
+                processSpace()
+
+                for ch in s.undoInput {
+                    _ = engine.processKey(character: ch, keyCode: VietnameseData.keyCode(for: ch) ?? 0, isUppercase: false)
+                }
+                XCTAssertEqual(engine.getCurrentWord(), s.expectedUndo, "\(s.label) '\(s.undoInput)' (checkSpelling=\(checkSpelling))")
+                XCTAssertEqual(engine.hookState.code, UInt8(engine.vRestore), "\(s.label) '\(s.undoInput)' must end in vRestore")
+
+                processSpace()
+                typeBackspace()
+                XCTAssertEqual(engine.getCurrentWord(), s.expectedUndo, "\(s.label) '\(s.undoInput)' (checkSpelling=\(checkSpelling)): must restore undo word")
+
+                for _ in 0..<s.expectedUndo.count {
+                    typeBackspace()
+                }
+                XCTAssertEqual(engine.spaceCount, 1, "\(s.label) '\(s.undoInput)': space after 'chào' must remain")
+
+                for ch in s.replacement {
+                    _ = engine.processKey(character: ch, keyCode: VietnameseData.keyCode(for: ch) ?? 0, isUppercase: false)
+                }
+                XCTAssertEqual(engine.getCurrentWord(), "bé", "\(s.label) '\(s.undoInput)' (checkSpelling=\(checkSpelling)): must become 'bé'")
+            }
+        }
+    }
 }
 

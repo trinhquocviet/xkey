@@ -3968,6 +3968,9 @@ extension VNEngine {
 
         // Save current word (skip if already saved earlier in this function)
         if !wordAlreadySavedToHistory {
+            if hookState.code == UInt8(vRestore) {
+                hookState.code = UInt8(vDoNothing)
+            }
             saveWord()
         }
 
